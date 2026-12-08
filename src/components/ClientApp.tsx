@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
-  FileText, Scissors, Palette, Moon, Sun, Menu, X,
+  FileText, FileImage, Scissors, Palette, Moon, Sun, Menu, X,
   Languages, PenTool, Calculator, Building2, Sparkles, Merge, Archive, Smartphone, Eraser, Wand2
 } from "lucide-react";
 import HomeGrid from "@/components/HomeGrid";
@@ -17,6 +17,7 @@ const SignatureTab = React.lazy(() => import("@/components/SignatureTab"));
 const CalculatorTab = React.lazy(() => import("@/components/CalculatorTab"));
 const SmartPdfEditor = React.lazy(() => import("@/components/SmartPdfEditor"));
 const ImageToPdfConverter = React.lazy(() => import("@/components/ImageToPdfConverter"));
+const PdfToImageConverter = React.lazy(() => import("@/components/PdfToImageConverter"));
 const PdfMergeSplit = React.lazy(() => import("@/components/PdfMergeSplit"));
 const PdfCompress = React.lazy(() => import("@/components/PdfCompress"));
 const HeicConverter = React.lazy(() => import("@/components/HeicConverter"));
@@ -161,7 +162,7 @@ export default function ClientApp() {
     if (f && f.type === "application/pdf") setReferenceFile(f);
   };
 
-  const [pdfSubTab, setPdfSubTab] = useState<"img2pdf" | "mergesplit" | "compress">("img2pdf");
+  const [pdfSubTab, setPdfSubTab] = useState<"img2pdf" | "pdf2img" | "mergesplit" | "compress">("img2pdf");
 
   const cycleDarkMode = () => {
     setIsDarkMode(!isDarkMode);
@@ -312,9 +313,9 @@ export default function ClientApp() {
         {isHome && (
           <HomeGrid
             onTabSelect={(tab) => {
-              if (tab === "img2pdf" || tab === "mergesplit" || tab === "compress") {
+              if (tab === "img2pdf" || tab === "pdf2img" || tab === "mergesplit" || tab === "compress") {
                 setActiveTab("pdftools" as Tab);
-                setPdfSubTab(tab as "img2pdf" | "mergesplit" | "compress");
+                setPdfSubTab(tab as "img2pdf" | "pdf2img" | "mergesplit" | "compress");
               } else {
                 setActiveTab(tab as Tab);
               }
@@ -376,7 +377,7 @@ export default function ClientApp() {
 
           {activeTab === "pdftools" && (
             <div className="w-full max-w-4xl mx-auto flex flex-col items-center">
-              <div className="inline-flex bg-[#F1F3F7] dark:bg-[#181C26] rounded-lg p-1 mb-8 border border-[#E2E6EE] dark:border-[#232936] gap-1">
+              <div className="inline-flex flex-wrap justify-center bg-[#F1F3F7] dark:bg-[#181C26] rounded-lg p-1 mb-8 border border-[#E2E6EE] dark:border-[#232936] gap-1">
                 <button
                   onClick={() => setPdfSubTab("img2pdf")}
                   className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
@@ -386,6 +387,16 @@ export default function ClientApp() {
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5" /> 이미지 → PDF
+                </button>
+                <button
+                  onClick={() => setPdfSubTab("pdf2img")}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    pdfSubTab === "pdf2img"
+                      ? "bg-white dark:bg-[#12151C] text-[#0F141C] dark:text-[#F3F5F8] shadow-2xs"
+                      : "text-[#4B5565] dark:text-[#94A0B8] hover:text-[#0F141C] dark:hover:text-[#F3F5F8]"
+                  }`}
+                >
+                  <FileImage className="w-3.5 h-3.5" /> PDF → 이미지
                 </button>
                 <button
                   onClick={() => setPdfSubTab("mergesplit")}
@@ -411,6 +422,7 @@ export default function ClientApp() {
 
               <div className="w-full">
                 {pdfSubTab === "img2pdf" && <ImageToPdfConverter />}
+                {pdfSubTab === "pdf2img" && <PdfToImageConverter />}
                 {pdfSubTab === "mergesplit" && <PdfMergeSplit />}
                 {pdfSubTab === "compress" && <PdfCompress />}
               </div>

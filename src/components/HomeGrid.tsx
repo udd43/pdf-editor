@@ -5,6 +5,7 @@ import React, {
 } from "react";
 import {
   FileText,
+  FileImage,
   Scissors,
   Palette,
   Languages,
@@ -198,6 +199,15 @@ export default function HomeGrid({
       title: "이미지 → PDF 제본",
       description: "여러 장의 스캔본(PNG, JPG, HEIC)을 순서대로 배열하여 단일 PDF로 묶습니다.",
       icon: <Layers className="w-4 h-4" />,
+      category: "bindery",
+      action: "expand",
+    },
+    {
+      id: "pdf2img",
+      spec: "PNG · JPG 페이지 추출",
+      title: "PDF → 이미지 변환",
+      description: "PDF 문서의 각 페이지를 고화질 PNG 또는 JPG 이미지로 변환하여 저장합니다.",
+      icon: <FileImage className="w-4 h-4" />,
       category: "bindery",
       action: "expand",
     },

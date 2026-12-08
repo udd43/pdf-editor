@@ -13,6 +13,7 @@ export type Tab =
   | "corporate"
   | "smartpdf"
   | "img2pdf"
+  | "pdf2img"
   | "mergesplit"
   | "compress"
   | "pdftools"
