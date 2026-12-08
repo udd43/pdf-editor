@@ -13,7 +13,7 @@ import { usePdfElements } from '@/hooks/usePdfElements';
 import { PromptModal, ConfirmModal, ExportModal } from './Modal';
 import { exportEditedPdf, exportPdfViaRasterFallback } from '@/lib/pdfUtils';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.mjs`;
+import '@/lib/pdfWorker';
 
 // === 추출된 요소 타입 ===
 // SmartText 제거 (대신 기존 TextBox 사용)

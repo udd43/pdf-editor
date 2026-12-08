@@ -1,13 +1,26 @@
-
-
 import React, { useState, useRef } from "react";
-import { Merge, Split, RotateCw, Upload, FileText, Download, Trash2, ArrowUp, ArrowDown, Check, Loader2 } from "lucide-react";
+import {
+  Merge,
+  Split,
+  RotateCw,
+  Upload,
+  FileText,
+  Download,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Check,
+  Loader2,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import * as pdfjsLib from "pdfjs-dist";
-import { mergeMultiplePdfs, extractPdfPages, rotatePdfPages } from "@/lib/pdfUtils";
+import {
+  mergeMultiplePdfs,
+  extractPdfPages,
+  rotatePdfPages,
+} from "@/lib/pdfUtils";
 import { saveFile } from "@/lib/saveFile";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.mjs`;
+import "@/lib/pdfWorker";
 
 interface FileItem {
   id: string;
@@ -96,8 +109,14 @@ export default function PdfMergeSplit() {
       const result = await saveFile(blob, `merged_${Date.now()}.pdf`, "application/pdf");
 
       if (result === "cancelled") toast.dismiss(toastId);
-      else toast.success(result === "shared" ? "합치기 완료! 공유 창에서 저장해 주세요." : "성공적으로 합쳐졌습니다!", { id: toastId });
-    } catch (err: any) {
+      else
+        toast.success(
+          result === "shared"
+            ? "합치기 완료! 공유 창에서 저장해 주세요."
+            : "성공적으로 합쳐졌습니다!",
+          { id: toastId }
+        );
+    } catch (err) {
       console.error(err);
       toast.error("PDF 합치기 실패", { id: toastId });
     } finally {
@@ -125,7 +144,6 @@ export default function PdfMergeSplit() {
 
       setSplitFile(fileItem);
 
-      // Render thumbnail images for each page
       const pages: PageItem[] = [];
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
@@ -147,7 +165,7 @@ export default function PdfMergeSplit() {
       }
 
       setSplitPages(pages);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       toast.error("PDF 파싱 실패");
     } finally {
@@ -158,7 +176,9 @@ export default function PdfMergeSplit() {
 
   const toggleSelectPage = (pageNumber: number) => {
     setSplitPages((prev) =>
-      prev.map((p) => (p.pageNumber === pageNumber ? { ...p, selected: !p.selected } : p))
+      prev.map((p) =>
+        p.pageNumber === pageNumber ? { ...p, selected: !p.selected } : p
+      )
     );
   };
 
@@ -169,7 +189,9 @@ export default function PdfMergeSplit() {
   const rotatePage = (pageNumber: number) => {
     setSplitPages((prev) =>
       prev.map((p) =>
-        p.pageNumber === pageNumber ? { ...p, rotation: (p.rotation + 90) % 360 } : p
+        p.pageNumber === pageNumber
+          ? { ...p, rotation: (p.rotation + 90) % 360 }
+          : p
       )
     );
   };
@@ -188,9 +210,11 @@ export default function PdfMergeSplit() {
 
     try {
       const pageIndices = selectedPages.map((p) => p.pageNumber - 1);
-      let newBuffer = await extractPdfPages(splitFile.buffer.slice(0), pageIndices);
+      let newBuffer = await extractPdfPages(
+        splitFile.buffer.slice(0),
+        pageIndices
+      );
 
-      // Apply rotations if any
       const rotationMap = new Map<number, number>();
       selectedPages.forEach((p, newIdx) => {
         if (p.rotation !== 0) rotationMap.set(newIdx, p.rotation);
@@ -201,11 +225,21 @@ export default function PdfMergeSplit() {
       }
 
       const blob = new Blob([newBuffer], { type: "application/pdf" });
-      const result = await saveFile(blob, `${splitFile.file.name.replace(/\.pdf$/i, "")}_selected.pdf`, "application/pdf");
+      const result = await saveFile(
+        blob,
+        `${splitFile.file.name.replace(/\.pdf$/i, "")}_selected.pdf`,
+        "application/pdf"
+      );
 
       if (result === "cancelled") toast.dismiss(toastId);
-      else toast.success(result === "shared" ? "준비 완료! 공유 창에서 저장해 주세요." : "성공적으로 다운로드되었습니다!", { id: toastId });
-    } catch (err: any) {
+      else
+        toast.success(
+          result === "shared"
+            ? "준비 완료! 공유 창에서 저장해 주세요."
+            : "성공적으로 다운로드되었습니다!",
+          { id: toastId }
+        );
+    } catch (err) {
       console.error(err);
       toast.error("페이지 추출 실패", { id: toastId });
     } finally {
@@ -214,270 +248,311 @@ export default function PdfMergeSplit() {
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto py-6">
-      <div className="bg-white dark:bg-gray-800 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 sm:p-8">
-        {/* Header tabs */}
-        <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 pb-4 mb-6">
-          <div className="flex gap-2">
-            <button
-              onClick={() => setActiveSubTab("merge")}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all ${
-                activeSubTab === "merge"
-                  ? "bg-blue-600 text-white shadow-md"
-                  : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200"
-              }`}
-            >
-              <Merge className="w-4 h-4" />
-              PDF 합치기 (Merge)
-            </button>
-            <button
-              onClick={() => setActiveSubTab("split")}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all ${
-                activeSubTab === "split"
-                  ? "bg-blue-600 text-white shadow-md"
-                  : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200"
-              }`}
-            >
-              <Split className="w-4 h-4" />
-              PDF 분할 / 회전 (Split & Rotate)
-            </button>
-          </div>
+    <div className="w-full max-w-4xl mx-auto px-4 py-4 flex flex-col gap-6">
+      <div className="w-full border-b border-[#E2E6EE] dark:border-[#232936] pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#0F141C] dark:text-[#F3F5F8] tracking-tight">
+            PDF 합치기 · 분할 및 회전
+          </h1>
+          <p className="text-sm text-[#4B5565] dark:text-[#94A0B8] mt-1">
+            여러 PDF 문서를 순서대로 병합하거나 원하는 페이지만 추출 및 90° 회전합니다.
+          </p>
         </div>
 
-        {/* ── SubTab 1: PDF 합치기 ── */}
-        {activeSubTab === "merge" && (
-          <div className="space-y-6">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              여러 PDF 파일을 추가하고 원하는 순서대로 배치한 뒤 하나로 병합하세요.
-            </p>
+        <div className="inline-flex bg-[#F1F3F7] dark:bg-[#181C26] rounded-lg p-1 border border-[#E2E6EE] dark:border-[#232936] gap-1 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("merge")}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              activeSubTab === "merge"
+                ? "bg-white dark:bg-[#12151C] text-[#0F141C] dark:text-[#F3F5F8] shadow-2xs"
+                : "text-[#4B5565] dark:text-[#94A0B8] hover:text-[#0F141C] dark:hover:text-[#F3F5F8]"
+            }`}
+          >
+            <Merge className="w-3.5 h-3.5" />
+            PDF 합치기
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("split")}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              activeSubTab === "split"
+                ? "bg-white dark:bg-[#12151C] text-[#0F141C] dark:text-[#F3F5F8] shadow-2xs"
+                : "text-[#4B5565] dark:text-[#94A0B8] hover:text-[#0F141C] dark:hover:text-[#F3F5F8]"
+            }`}
+          >
+            <Split className="w-3.5 h-3.5" />
+            분할 / 회전
+          </button>
+        </div>
+      </div>
 
+      {/* ── SubTab 1: PDF 합치기 ── */}
+      {activeSubTab === "merge" && (
+        <div className="space-y-5">
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full min-h-[220px] p-8 rounded-xl border border-dashed border-[#CBD2E0] dark:border-[#333B4D] hover:border-[#2563EB] dark:hover:border-[#3B82F6] bg-white dark:bg-[#12151C] transition-colors cursor-pointer flex flex-col items-center justify-center"
+          >
+            <div className="flex items-center gap-2.5 mb-2">
+              <Merge className="w-5 h-5 text-[#2563EB] dark:text-[#3B82F6]" />
+              <h2 className="text-base sm:text-lg font-bold text-[#0F141C] dark:text-[#F3F5F8]">
+                합칠 PDF 파일을 선택하세요
+              </h2>
+            </div>
+            <p className="text-xs font-mono text-[#697586] dark:text-[#647087] mb-5">
+              여러 개의 PDF를 동시에 추가하고 순서를 조정할 수 있습니다
+            </p>
+            <span className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors">
+              <Upload className="w-3.5 h-3.5" /> PDF 파일 추가
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/pdf"
+              multiple
+              className="hidden"
+              onChange={handleAddMergeFiles}
+            />
+          </div>
+
+          {mergeFiles.length > 0 && (
+            <div className="bg-white dark:bg-[#12151C] rounded-xl border border-[#E2E6EE] dark:border-[#232936] p-5 space-y-4">
+              <div className="flex justify-between items-center text-xs font-semibold text-[#4B5565] dark:text-[#94A0B8]">
+                <span>선택된 파일 ({mergeFiles.length}개)</span>
+                <span className="font-mono">
+                  총 {mergeFiles.reduce((acc, cur) => acc + cur.numPages, 0)}페이지
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {mergeFiles.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between p-3 bg-[#F8F9FB] dark:bg-[#181C26] rounded-lg border border-[#E2E6EE] dark:border-[#232936]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-6 h-6 rounded-md bg-[#EFF6FF] dark:bg-[#172554]/50 text-[#2563EB] dark:text-[#60A5FA] text-xs font-mono font-bold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <FileText className="w-4 h-4 text-[#697586] shrink-0" />
+                      <div className="truncate">
+                        <p className="text-xs font-semibold text-[#0F141C] dark:text-[#F3F5F8] truncate">
+                          {item.file.name}
+                        </p>
+                        <p className="text-xs font-mono text-[#697586] dark:text-[#94A0B8]">
+                          {(item.file.size / 1024 / 1024).toFixed(2)} MB &middot;{" "}
+                          {item.numPages}페이지
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveMergeFile(idx, "up")}
+                        disabled={idx === 0}
+                        className="p-2 hover:bg-[#E2E6EE] dark:hover:bg-[#232936] rounded-md text-[#4B5565] dark:text-[#94A0B8] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveMergeFile(idx, "down")}
+                        disabled={idx === mergeFiles.length - 1}
+                        className="p-2 hover:bg-[#E2E6EE] dark:hover:bg-[#232936] rounded-md text-[#4B5565] dark:text-[#94A0B8] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeMergeFile(item.id)}
+                        className="p-2 hover:bg-[#FEF2F2] dark:hover:bg-[#7F1D1D]/20 text-[#DC2626] rounded-md cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 border-t border-[#E2E6EE] dark:border-[#232936] flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleMergeConfirm}
+                  disabled={isMerging || mergeFiles.length < 2}
+                  className="flex items-center gap-2 px-6 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white font-semibold rounded-lg transition-colors text-xs cursor-pointer"
+                >
+                  {isMerging ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  PDF 하나로 합치기 저장
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── SubTab 2: PDF 분할 & 회전 ── */}
+      {activeSubTab === "split" && (
+        <div className="space-y-5">
+          {!splitFile ? (
             <div
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400 rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer bg-gray-50 dark:bg-gray-900/50 transition-all group"
+              onClick={() => splitFileInputRef.current?.click()}
+              className="w-full min-h-[240px] p-10 rounded-xl border border-dashed border-[#CBD2E0] dark:border-[#333B4D] hover:border-[#2563EB] dark:hover:border-[#3B82F6] bg-white dark:bg-[#12151C] transition-colors cursor-pointer flex flex-col items-center justify-center"
             >
-              <Upload className="w-10 h-10 text-gray-400 group-hover:text-blue-500 mb-2 transition-colors" />
-              <span className="font-bold text-gray-700 dark:text-gray-200 text-sm">
-                PDF 파일 선택 또는 여기에 드래그
-              </span>
-              <span className="text-xs text-gray-400 mt-1">여러 개의 PDF 선택 가능</span>
+              {isRenderingSplit ? (
+                <Loader2 className="w-7 h-7 text-[#2563EB] animate-spin mb-3" />
+              ) : (
+                <div className="flex items-center gap-2.5 mb-2">
+                  <Split className="w-5 h-5 text-[#2563EB] dark:text-[#3B82F6]" />
+                  <h2 className="text-base sm:text-lg font-bold text-[#0F141C] dark:text-[#F3F5F8]">
+                    분할 또는 회전할 PDF 파일을 선택하세요
+                  </h2>
+                </div>
+              )}
+              <p className="text-xs font-mono text-[#697586] dark:text-[#647087] mb-5">
+                {isRenderingSplit
+                  ? "페이지 썸네일 생성 중..."
+                  : "원하는 페이지만 선택하고 90° 단위로 회전하여 추출"}
+              </p>
+              {!isRenderingSplit && (
+                <span className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors">
+                  <Upload className="w-3.5 h-3.5" /> PDF 파일 선택
+                </span>
+              )}
               <input
-                ref={fileInputRef}
+                ref={splitFileInputRef}
                 type="file"
                 accept="application/pdf"
-                multiple
                 className="hidden"
-                onChange={handleAddMergeFiles}
+                onChange={handleLoadSplitFile}
               />
             </div>
-
-            {mergeFiles.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex justify-between items-center text-xs font-bold text-gray-500">
-                  <span>선택된 파일 ({mergeFiles.length}개)</span>
-                  <span>총 {mergeFiles.reduce((acc, cur) => acc + cur.numPages, 0)}페이지</span>
-                </div>
-
-                <div className="space-y-2">
-                  {mergeFiles.map((item, idx) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between p-3.5 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 transition-all"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center shrink-0">
-                          {idx + 1}
-                        </span>
-                        <FileText className="w-5 h-5 text-gray-400 shrink-0" />
-                        <div className="truncate">
-                          <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">
-                            {item.file.name}
-                          </p>
-                          <p className="text-[11px] text-gray-400">
-                            {(item.file.size / 1024 / 1024).toFixed(2)} MB &middot; {item.numPages}페이지
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          onClick={() => moveMergeFile(idx, "up")}
-                          disabled={idx === 0}
-                          className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-800 rounded text-gray-500 disabled:opacity-30"
-                        >
-                          <ArrowUp className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => moveMergeFile(idx, "down")}
-                          disabled={idx === mergeFiles.length - 1}
-                          className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-800 rounded text-gray-500 disabled:opacity-30"
-                        >
-                          <ArrowDown className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => removeMergeFile(item.id)}
-                          className="p-1.5 hover:bg-red-50 hover:text-red-500 rounded text-gray-400"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-4 flex justify-end">
-                  <button
-                    onClick={handleMergeConfirm}
-                    disabled={isMerging || mergeFiles.length < 2}
-                    className="flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold rounded-xl shadow-md transition-all active:scale-95 text-sm"
-                  >
-                    {isMerging ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    PDF 하나로 합치기 다운로드
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ── SubTab 2: PDF 분할 & 회전 ── */}
-        {activeSubTab === "split" && (
-          <div className="space-y-6">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              PDF에서 추출하고 싶은 페이지를 선택하거나 90도 회전시킨 후 새로 저장하세요.
-            </p>
-
-            {!splitFile ? (
-              <div
-                onClick={() => splitFileInputRef.current?.click()}
-                className="border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400 rounded-2xl p-12 flex flex-col items-center justify-center cursor-pointer bg-gray-50 dark:bg-gray-900/50 transition-all group"
-              >
-                {isRenderingSplit ? (
-                  <Loader2 className="w-10 h-10 text-blue-500 animate-spin mb-2" />
-                ) : (
-                  <Upload className="w-10 h-10 text-gray-400 group-hover:text-blue-500 mb-2 transition-colors" />
-                )}
-                <span className="font-bold text-gray-700 dark:text-gray-200 text-sm">
-                  {isRenderingSplit ? "페이지 썸네일 생성 중..." : "분할할 PDF 파일 선택"}
-                </span>
-                <input
-                  ref={splitFileInputRef}
-                  type="file"
-                  accept="application/pdf"
-                  className="hidden"
-                  onChange={handleLoadSplitFile}
-                />
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 p-4 bg-gray-50 dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-blue-500" />
-                    <span className="font-bold text-sm text-gray-800 dark:text-gray-200">
-                      {splitFile.file.name}
-                    </span>
-                    <span className="text-xs text-gray-400">({splitFile.numPages}페이지)</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => toggleSelectAll(true)}
-                      className="px-2.5 py-1 text-xs font-semibold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50"
-                    >
-                      전체 선택
-                    </button>
-                    <button
-                      onClick={() => toggleSelectAll(false)}
-                      className="px-2.5 py-1 text-xs font-semibold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50"
-                    >
-                      전체 해제
-                    </button>
-                    <button
-                      onClick={() => setSplitFile(null)}
-                      className="px-2.5 py-1 text-xs font-semibold text-red-500 bg-white dark:bg-gray-800 border border-red-100 dark:border-red-900 rounded-lg hover:bg-red-50"
-                    >
-                      다른 파일
-                    </button>
-                  </div>
-                </div>
-
-                {/* Page grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[500px] overflow-y-auto p-2">
-                  {splitPages.map((page) => (
-                    <div
-                      key={page.pageNumber}
-                      onClick={() => toggleSelectPage(page.pageNumber)}
-                      className={`relative border-2 rounded-2xl p-2 cursor-pointer transition-all group flex flex-col items-center bg-white dark:bg-gray-900 ${
-                        page.selected
-                          ? "border-blue-500 shadow-md ring-2 ring-blue-500/20"
-                          : "border-gray-200 dark:border-gray-700 opacity-50 hover:opacity-100"
-                      }`}
-                    >
-                      <div className="absolute top-3 left-3 z-10">
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center text-white text-xs font-bold ${
-                            page.selected ? "bg-blue-500" : "bg-gray-300 dark:bg-gray-700"
-                          }`}
-                        >
-                          {page.selected && <Check className="w-3.5 h-3.5" />}
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          rotatePage(page.pageNumber);
-                        }}
-                        className="absolute top-3 right-3 p-1.5 bg-white/90 dark:bg-gray-800/90 rounded-lg shadow-sm hover:bg-blue-50 text-gray-600 dark:text-gray-300 z-10"
-                        title="90도 회전"
-                      >
-                        <RotateCw className="w-3.5 h-3.5" />
-                      </button>
-
-                      {page.canvasDataUrl && (
-                        <div className="w-full h-36 flex items-center justify-center overflow-hidden my-2">
-                          <img
-                            src={page.canvasDataUrl}
-                            alt={`Page ${page.pageNumber}`}
-                            className="max-h-full max-w-full object-contain transition-transform"
-                            style={{ transform: `rotate(${page.rotation}deg)` }}
-                          />
-                        </div>
-                      )}
-
-                      <span className="text-xs font-bold text-gray-500">
-                        {page.pageNumber}페이지 {page.rotation !== 0 && `(${page.rotation}°)`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-4 flex justify-between items-center border-t border-gray-100 dark:border-gray-700">
-                  <span className="text-xs font-semibold text-gray-500">
-                    선택된 페이지: {splitPages.filter((p) => p.selected).length} / {splitPages.length}개
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white dark:bg-[#12151C] rounded-xl border border-[#E2E6EE] dark:border-[#232936]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-[#2563EB] shrink-0" />
+                  <span className="font-bold text-sm text-[#0F141C] dark:text-[#F3F5F8] truncate max-w-xs">
+                    {splitFile.file.name}
                   </span>
+                  <span className="text-xs font-mono text-[#697586] shrink-0">
+                    ({splitFile.numPages}페이지)
+                  </span>
+                </div>
 
+                <div className="flex flex-wrap items-center gap-2">
                   <button
-                    onClick={handleSplitExport}
-                    disabled={isProcessingSplit || splitPages.filter((p) => p.selected).length === 0}
-                    className="flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold rounded-xl shadow-md transition-all active:scale-95 text-sm"
+                    type="button"
+                    onClick={() => toggleSelectAll(true)}
+                    className="px-3 py-1.5 text-xs font-semibold bg-[#F8F9FB] dark:bg-[#181C26] border border-[#E2E6EE] dark:border-[#232936] rounded-lg hover:border-[#2563EB] cursor-pointer"
                   >
-                    {isProcessingSplit ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    선택 페이지 추출 / 내보내기
+                    전체 선택
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleSelectAll(false)}
+                    className="px-3 py-1.5 text-xs font-semibold bg-[#F8F9FB] dark:bg-[#181C26] border border-[#E2E6EE] dark:border-[#232936] rounded-lg hover:border-[#2563EB] cursor-pointer"
+                  >
+                    전체 해제
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSplitFile(null)}
+                    className="px-3 py-1.5 text-xs font-semibold text-[#DC2626] bg-[#FEF2F2] dark:bg-[#7F1D1D]/20 border border-[#FECACA] dark:border-[#7F1D1D] rounded-lg cursor-pointer"
+                  >
+                    다른 파일
                   </button>
                 </div>
               </div>
-            )}
-          </div>
-        )}
-      </div>
+
+              {/* Page grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[520px] overflow-y-auto p-1">
+                {splitPages.map((page) => (
+                  <div
+                    key={page.pageNumber}
+                    onClick={() => toggleSelectPage(page.pageNumber)}
+                    className={`relative border rounded-xl p-2.5 cursor-pointer transition-colors flex flex-col items-center bg-white dark:bg-[#12151C] ${
+                      page.selected
+                        ? "border-[#2563EB] dark:border-[#3B82F6]"
+                        : "border-[#E2E6EE] dark:border-[#232936] opacity-55 hover:opacity-100"
+                    }`}
+                  >
+                    <div className="absolute top-2.5 left-2.5 z-10">
+                      <div
+                        className={`w-5 h-5 rounded-md flex items-center justify-center text-white border ${
+                          page.selected
+                            ? "bg-[#2563EB] border-[#2563EB]"
+                            : "bg-white dark:bg-[#181C26] border-[#CBD2E0] dark:border-[#333B4D]"
+                        }`}
+                      >
+                        {page.selected && <Check className="w-3.5 h-3.5" />}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        rotatePage(page.pageNumber);
+                      }}
+                      className="absolute top-2.5 right-2.5 p-1.5 bg-white dark:bg-[#181C26] border border-[#E2E6EE] dark:border-[#232936] rounded-md hover:border-[#2563EB] text-[#4B5565] dark:text-[#94A0B8] z-10 cursor-pointer"
+                      title="90도 회전"
+                    >
+                      <RotateCw className="w-3.5 h-3.5" />
+                    </button>
+
+                    {page.canvasDataUrl && (
+                      <div className="w-full h-36 flex items-center justify-center overflow-hidden my-2">
+                        <img
+                          src={page.canvasDataUrl}
+                          alt={`Page ${page.pageNumber}`}
+                          className="max-h-full max-w-full object-contain transition-transform"
+                          style={{ transform: `rotate(${page.rotation}deg)` }}
+                        />
+                      </div>
+                    )}
+
+                    <span className="text-xs font-mono font-semibold text-[#4B5565] dark:text-[#94A0B8]">
+                      {page.pageNumber}p {page.rotation !== 0 && `(${page.rotation}°)`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-4 flex flex-wrap justify-between items-center gap-3 border-t border-[#E2E6EE] dark:border-[#232936]">
+                <span className="text-xs font-semibold text-[#4B5565] dark:text-[#94A0B8]">
+                  선택된 페이지:{" "}
+                  <span className="font-mono text-[#0F141C] dark:text-[#F3F5F8]">
+                    {splitPages.filter((p) => p.selected).length} / {splitPages.length}
+                  </span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleSplitExport}
+                  disabled={
+                    isProcessingSplit ||
+                    splitPages.filter((p) => p.selected).length === 0
+                  }
+                  className="flex items-center gap-2 px-6 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white font-semibold rounded-lg transition-colors text-xs cursor-pointer"
+                >
+                  {isProcessingSplit ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  선택 페이지 추출 저장
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

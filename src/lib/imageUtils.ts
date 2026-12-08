@@ -12,81 +12,118 @@ import { saveFile, type SaveResult } from "./saveFile";
  * @param imageSource - 원본 이미지 (HTMLImageElement | Blob | string URL)
  * @returns 배경이 제거된 이미지의 Blob URL
  */
-export async function removeImageBackground(imageSource: HTMLImageElement | Blob | string): Promise<{
+export async function removeImageBackground(
+  imageSource: HTMLImageElement | Blob | string,
+  options: { keepOriginalUrl?: boolean } = {}
+): Promise<{
   resultUrl: string;
   originalUrl: string;
   originalWidth: number;
   originalHeight: number;
 }> {
-  // 1. 원본 이미지 로드
-  const origImg = new Image();
-  origImg.crossOrigin = "anonymous";
-  
-  if (imageSource instanceof HTMLImageElement) {
-    origImg.src = imageSource.src;
-    if (!origImg.complete) {
-      await new Promise((resolve) => (origImg.onload = resolve));
+  const { keepOriginalUrl = true } = options;
+  let createdOriginalUrl: string | null = null;
+  let maskUrl: string | null = null;
+
+  try {
+    // 1. 원본 이미지 로드
+    const origImg = new Image();
+    origImg.crossOrigin = "anonymous";
+
+    if (imageSource instanceof HTMLImageElement) {
+      origImg.src = imageSource.src;
+      if (!origImg.complete) {
+        await new Promise((resolve, reject) => {
+          origImg.onload = resolve;
+          origImg.onerror = reject;
+        });
+      }
+    } else if (imageSource instanceof Blob) {
+      createdOriginalUrl = URL.createObjectURL(imageSource);
+      origImg.src = createdOriginalUrl;
+      await new Promise((resolve, reject) => {
+        origImg.onload = resolve;
+        origImg.onerror = reject;
+      });
+    } else {
+      origImg.src = imageSource;
+      await new Promise((resolve, reject) => {
+        origImg.onload = resolve;
+        origImg.onerror = reject;
+      });
     }
-  } else if (imageSource instanceof Blob) {
-    const url = URL.createObjectURL(imageSource);
-    origImg.src = url;
-    await new Promise((resolve) => (origImg.onload = resolve));
-  } else {
-    origImg.src = imageSource;
-    await new Promise((resolve) => (origImg.onload = resolve));
+
+    // 2. AI 처리를 위해 축소 (속도 향상)
+    const MAX_SIZE = 800;
+    let sw = origImg.width;
+    let sh = origImg.height;
+    if (sw > MAX_SIZE || sh > MAX_SIZE) {
+      if (sw > sh) {
+        sh = Math.round((sh * MAX_SIZE) / sw);
+        sw = MAX_SIZE;
+      } else {
+        sw = Math.round((sw * MAX_SIZE) / sh);
+        sh = MAX_SIZE;
+      }
+    }
+    const smallCanvas = document.createElement("canvas");
+    smallCanvas.width = sw;
+    smallCanvas.height = sh;
+    const smallCtx = smallCanvas.getContext("2d")!;
+    smallCtx.drawImage(origImg, 0, 0, sw, sh);
+    const smallBlob = await new Promise<Blob>((resolve) =>
+      smallCanvas.toBlob((b) => resolve(b!), "image/png")
+    );
+
+    // 3. 축소 이미지로 AI 배경 제거
+    const { removeBackground } = await import("@imgly/background-removal");
+    const smallResultBlob = await removeBackground(smallBlob, {
+      model: "isnet_quint8",
+      output: { format: "image/png" as const },
+    });
+
+    // 4. 마스크를 원본 해상도에 덧씌우기
+    const maskImg = new Image();
+    maskUrl = URL.createObjectURL(smallResultBlob);
+    maskImg.src = maskUrl;
+    await new Promise((resolve, reject) => {
+      maskImg.onload = resolve;
+      maskImg.onerror = reject;
+    });
+
+    const finalCanvas = document.createElement("canvas");
+    finalCanvas.width = origImg.width;
+    finalCanvas.height = origImg.height;
+    const finalCtx = finalCanvas.getContext("2d")!;
+    finalCtx.drawImage(origImg, 0, 0);
+    finalCtx.globalCompositeOperation = "destination-in";
+    finalCtx.drawImage(maskImg, 0, 0, origImg.width, origImg.height);
+
+    const finalBlob = await new Promise<Blob>((resolve) =>
+      finalCanvas.toBlob((b) => resolve(b!), "image/png")
+    );
+    const resultUrl = URL.createObjectURL(finalBlob);
+
+    const returnedOriginalUrl =
+      createdOriginalUrl && !keepOriginalUrl ? "" : origImg.src;
+
+    if (createdOriginalUrl && !keepOriginalUrl) {
+      URL.revokeObjectURL(createdOriginalUrl);
+      createdOriginalUrl = null;
+    }
+
+    return {
+      resultUrl,
+      originalUrl: returnedOriginalUrl,
+      originalWidth: origImg.width,
+      originalHeight: origImg.height,
+    };
+  } catch (err) {
+    if (createdOriginalUrl) URL.revokeObjectURL(createdOriginalUrl);
+    throw err;
+  } finally {
+    if (maskUrl) URL.revokeObjectURL(maskUrl);
   }
-
-  // 2. AI 처리를 위해 축소 (속도 향상)
-  const MAX_SIZE = 800;
-  let sw = origImg.width, sh = origImg.height;
-  if (sw > MAX_SIZE || sh > MAX_SIZE) {
-    if (sw > sh) { sh = Math.round((sh * MAX_SIZE) / sw); sw = MAX_SIZE; }
-    else { sw = Math.round((sw * MAX_SIZE) / sh); sh = MAX_SIZE; }
-  }
-  const smallCanvas = document.createElement("canvas");
-  smallCanvas.width = sw;
-  smallCanvas.height = sh;
-  const smallCtx = smallCanvas.getContext("2d")!;
-  smallCtx.drawImage(origImg, 0, 0, sw, sh);
-  const smallBlob = await new Promise<Blob>((resolve) =>
-    smallCanvas.toBlob((b) => resolve(b!), "image/png")
-  );
-
-  // 3. 축소 이미지로 AI 배경 제거
-  const { removeBackground } = await import("@imgly/background-removal");
-  const smallResultBlob = await removeBackground(smallBlob, {
-    model: "isnet_quint8",
-    output: { format: "image/png" as const },
-  });
-
-  // 4. 마스크를 원본 해상도에 덧씌우기
-  const maskImg = new Image();
-  const maskUrl = URL.createObjectURL(smallResultBlob);
-  maskImg.src = maskUrl;
-  await new Promise((resolve) => (maskImg.onload = resolve));
-
-  const finalCanvas = document.createElement("canvas");
-  finalCanvas.width = origImg.width;
-  finalCanvas.height = origImg.height;
-  const finalCtx = finalCanvas.getContext("2d")!;
-  finalCtx.drawImage(origImg, 0, 0);
-  finalCtx.globalCompositeOperation = "destination-in";
-  finalCtx.drawImage(maskImg, 0, 0, origImg.width, origImg.height);
-
-  const finalBlob = await new Promise<Blob>((resolve) =>
-    finalCanvas.toBlob((b) => resolve(b!), "image/png")
-  );
-  const resultUrl = URL.createObjectURL(finalBlob);
-
-  // 임시 mask URL 정리
-  URL.revokeObjectURL(maskUrl);
-
-  return {
-    resultUrl,
-    originalUrl: origImg.src,
-    originalWidth: origImg.width,
-    originalHeight: origImg.height,
-  };
 }
 
 /**

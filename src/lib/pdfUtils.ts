@@ -1,6 +1,7 @@
 import { PDFDocument, rgb } from "pdf-lib";
 import { TextBox, ImageOverlayData, RedactionData } from "@/types/pdf";
 import * as pdfjsLib from "pdfjs-dist";
+import "./pdfWorker";
 import toast from "react-hot-toast";
 
 import { getFontBuffers } from "./fontCache";

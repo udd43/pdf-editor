@@ -3,15 +3,17 @@ import * as pdfjsLib from "pdfjs-dist";
 import {
   FileImage,
   Download,
+  Archive,
   Loader2,
   RotateCcw,
   Check,
   Upload,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { saveFile, isMobileDevice } from "@/lib/saveFile";
+import { saveFile } from "@/lib/saveFile";
+import { saveFilesAsZip } from "@/lib/zipUtils";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.mjs`;
+import "@/lib/pdfWorker";
 
 interface RenderedPage {
   pageNumber: number;
@@ -32,6 +34,7 @@ export default function PdfToImageConverter() {
   const [pages, setPages] = useState<RenderedPage[]>([]);
   const [selectedPages, setSelectedPages] = useState<Set<number>>(new Set());
   const [isRendering, setIsRendering] = useState(false);
+  const [isZipping, setIsZipping] = useState(false);
   const [progressText, setProgressText] = useState("");
   const [isDragging, setIsDragging] = useState(false);
 
@@ -203,44 +206,27 @@ export default function PdfToImageConverter() {
       return;
     }
 
-    const mimeType = format === "png" ? "image/png" : "image/jpeg";
-
-    if (isMobileDevice()) {
-      try {
-        const files = targets.map(
-          (p) =>
-            new File([p.blob], `${getBaseName()}_p${p.pageNumber}.${getExt()}`, {
-              type: mimeType,
-            })
-        );
-        if (
-          typeof navigator.canShare === "function" &&
-          typeof navigator.share === "function" &&
-          navigator.canShare({ files })
-        ) {
-          await navigator.share({
-            files,
-            title: `${getBaseName()} 이미지 (${targets.length}장)`,
-          });
-          toast.success("공유 창에서 '이미지 저장'을 선택해 주세요.");
-          return;
-        }
-      } catch (err) {
-        if ((err as DOMException)?.name === "AbortError") return;
-        console.warn("다중 공유 실패, 순차 저장으로 전환:", err);
+    setIsZipping(true);
+    const toastId = toast.loading(`${targets.length}장을 ZIP 파일로 묶는 중...`);
+    try {
+      const entries = targets.map((p) => ({
+        name: `${getBaseName()}_p${p.pageNumber}.${getExt()}`,
+        data: p.blob,
+      }));
+      const result = await saveFilesAsZip(entries, `${getBaseName()}_images.zip`);
+      if (result === "cancelled") {
+        toast.dismiss(toastId);
+      } else if (result === "shared") {
+        toast.success("공유 창에서 ZIP 파일 저장 위치를 선택해 주세요.", { id: toastId });
+      } else {
+        toast.success(`${targets.length}장이 담긴 ZIP 파일이 저장되었습니다.`, { id: toastId });
       }
+    } catch (err) {
+      console.error("ZIP 생성 실패:", err);
+      toast.error("ZIP 파일 생성 중 오류가 발생했습니다.", { id: toastId });
+    } finally {
+      setIsZipping(false);
     }
-
-    targets.forEach((p, idx) => {
-      setTimeout(() => {
-        saveFile(
-          p.blob,
-          `${getBaseName()}_p${p.pageNumber}.${getExt()}`,
-          mimeType
-        ).catch(() => {});
-      }, idx * 350);
-    });
-    toast.success(`${targets.length}장의 이미지 저장을 시작합니다.`);
   };
 
   const handleReset = () => {
@@ -407,13 +393,21 @@ export default function PdfToImageConverter() {
                 <button
                   type="button"
                   onClick={handleDownloadSelected}
-                  disabled={isRendering || selectedPages.size === 0}
+                  disabled={isRendering || isZipping || selectedPages.size === 0}
                   className="flex items-center gap-2 px-5 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  {selectedPages.size > 0
-                    ? `선택한 ${selectedPages.size}장 저장`
-                    : "이미지 저장"}
+                  {isZipping ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : selectedPages.size > 1 ? (
+                    <Archive className="w-3.5 h-3.5" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {selectedPages.size > 1
+                    ? `ZIP 일괄 저장 (${selectedPages.size}장)`
+                    : selectedPages.size === 1
+                      ? "선택한 1장 저장"
+                      : "이미지 저장"}
                 </button>
               </div>
             </div>

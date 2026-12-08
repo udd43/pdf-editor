@@ -1,6 +1,6 @@
 
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { Scissors, Download, Loader2, Upload, RotateCcw } from "lucide-react";
 import ColorPicker from "./ColorPicker";
 import toast from "react-hot-toast";
@@ -14,6 +14,25 @@ export default function BgRemover() {
   const [progress, setProgress] = useState("");
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [fileName, setFileName] = useState("");
+  const urlsRef = useRef<{ original: string | null; result: string | null }>({
+    original: null,
+    result: null,
+  });
+
+  useEffect(() => {
+    urlsRef.current = { original: originalSrc, result: resultSrc };
+  }, [originalSrc, resultSrc]);
+
+  useEffect(() => {
+    return () => {
+      if (urlsRef.current.original?.startsWith("blob:")) {
+        URL.revokeObjectURL(urlsRef.current.original);
+      }
+      if (urlsRef.current.result?.startsWith("blob:")) {
+        URL.revokeObjectURL(urlsRef.current.result);
+      }
+    };
+  }, []);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -33,7 +52,7 @@ export default function BgRemover() {
     setProgress("AI 배경 제거 처리 중...");
 
     try {
-      const { resultUrl } = await removeImageBackground(file);
+      const { resultUrl } = await removeImageBackground(file, { keepOriginalUrl: false });
       setResultSrc(resultUrl);
       setProgress("");
     } catch (err) {

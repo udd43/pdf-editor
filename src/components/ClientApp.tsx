@@ -471,7 +471,17 @@ export default function ClientApp() {
       <footer className="bg-white dark:bg-[#12151C] pt-6 pb-24 lg:pb-6 border-t border-[#E2E6EE] dark:border-[#232936] z-10 mt-12 transition-colors">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[#697586] dark:text-[#647087] text-xs">
           <span>PDF Studio &middot; 브라우저 로컬 문서 편집 스튜디오</span>
-          <span>&copy; 2026 PDF Editor &middot; Private by default</span>
+          <div className="flex items-center gap-3">
+            <span>&copy; 2026 PDF Editor &middot; Private by default</span>
+            <button
+              type="button"
+              onClick={() => setShowChangelog(true)}
+              className="font-mono text-xs px-2 py-0.5 rounded-md border border-[#E2E6EE] dark:border-[#232936] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#3B82F6] transition-colors cursor-pointer"
+              title="업데이트 내역 보기"
+            >
+              v{import.meta.env.VITE_APP_VERSION}
+            </button>
+          </div>
         </div>
       </footer>
 

@@ -20,6 +20,7 @@ import { useAppStore } from "@/stores/appStore";
 import { saveFile } from "@/lib/saveFile";
 import { PDFDocument } from "pdf-lib";
 import * as pdfjsLib from "pdfjs-dist";
+import "@/lib/pdfWorker";
 
 export interface PatchInfo {
   patchDataUrl: string;
@@ -71,6 +72,17 @@ export default function MagicEraser({
   const lastRoiRef = useRef<{ roiX: number; roiY: number; roiW: number; roiH: number } | null>(null);
 
   const openPdfEditor = useAppStore((state) => state.openPdfEditor);
+  const ownedBlobUrlRef = useRef<string | null>(null);
+
+  // 언마운트 시 생성한 Blob URL 정리
+  useEffect(() => {
+    return () => {
+      if (ownedBlobUrlRef.current) {
+        URL.revokeObjectURL(ownedBlobUrlRef.current);
+        ownedBlobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // If initialImageSrc is passed, load onto canvas
   useEffect(() => {
@@ -157,7 +169,11 @@ export default function MagicEraser({
     }
 
     // Normal Image
+    if (ownedBlobUrlRef.current) {
+      URL.revokeObjectURL(ownedBlobUrlRef.current);
+    }
     const url = URL.createObjectURL(file);
+    ownedBlobUrlRef.current = url;
     setOriginalSrc(url);
     setImageSrc(url);
     loadImageToCanvas(url, true);

@@ -3,7 +3,17 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import fs from 'fs';
 import pkg from './package.json';
+
+const appVersion = (() => {
+  try {
+    const v = fs.readFileSync(path.resolve(__dirname, './VERSION'), 'utf-8').trim();
+    return v || pkg.version;
+  } catch {
+    return pkg.version;
+  }
+})();
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -17,8 +27,8 @@ export default defineConfig({
         name: 'PDF Editor — 올인원 PDF 편집 스튜디오',
         short_name: 'PDF Editor',
         description: '브라우저에서 완벽하게 동작하는 올인원 PDF 편집 및 AI 이미지 처리 플랫폼',
-        theme_color: '#F9F6ED',
-        background_color: '#F9F6ED',
+        theme_color: '#F8F9FB',
+        background_color: '#F8F9FB',
         display: 'standalone',
         orientation: 'any',
         start_url: '/',
@@ -45,7 +55,7 @@ export default defineConfig({
       },
       workbox: {
         // Cache font and PDF files — exclude large fonts from precaching
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB
         runtimeCaching: [
           {
@@ -69,16 +79,6 @@ export default defineConfig({
             },
           },
           {
-            // Cache pdfjs worker from CDN
-            urlPattern: /^https:\/\/unpkg\.com\/pdfjs-dist.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'pdfjs-worker',
-              expiration: { maxEntries: 5, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
             // Cache local font files (too large for precaching)
             urlPattern: /\.(otf|ttf)$/i,
             handler: 'CacheFirst',
@@ -93,8 +93,8 @@ export default defineConfig({
     }),
   ],
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
-    'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version),
+    __APP_VERSION__: JSON.stringify(appVersion),
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
   },
   resolve: {
     alias: {

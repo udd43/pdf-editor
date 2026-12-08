@@ -1,6 +1,6 @@
 
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { ZoomIn, Download, Loader2, Upload, RotateCcw } from "lucide-react";
 import { upscaleImage, type UpscaleModel } from "@/lib/upscale";
 import { saveFile } from "@/lib/saveFile";
@@ -16,17 +16,37 @@ export default function ImageUpscaler() {
   const [originalSize, setOriginalSize] = useState({ w: 0, h: 0 });
   const [resultSize, setResultSize] = useState({ w: 0, h: 0 });
   const [model, setModel] = useState<UpscaleModel>("realesrgan-x4plus");
+  const blobUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const urls = blobUrlsRef.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+
+  const revokeUrl = (url: string | null) => {
+    if (url && url.startsWith("blob:")) {
+      URL.revokeObjectURL(url);
+      blobUrlsRef.current.delete(url);
+    }
+  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
 
+    revokeUrl(originalSrc);
+    revokeUrl(resultSrc);
+
     setFileName(file.name.replace(/\.[^.]+$/, ""));
     setOriginalFile(file);
     setResultSrc(null);
 
     const dataUrl = URL.createObjectURL(file);
+    blobUrlsRef.current.add(dataUrl);
     setOriginalSrc(dataUrl);
 
     // 원본 크기 측정
@@ -40,6 +60,7 @@ export default function ImageUpscaler() {
 
     setIsProcessing(true);
     setProgress("서버에 이미지를 전송하는 중...");
+    revokeUrl(resultSrc);
     setResultSrc(null);
 
     try {
@@ -47,6 +68,7 @@ export default function ImageUpscaler() {
 
       const { blob, width, height } = await upscaleImage(originalFile, { model, scale: 2 });
       const resultUrl = URL.createObjectURL(blob);
+      blobUrlsRef.current.add(resultUrl);
       setResultSrc(resultUrl);
       setResultSize({ w: width, h: height });
 
@@ -69,6 +91,8 @@ export default function ImageUpscaler() {
   };
 
   const handleReset = () => {
+    revokeUrl(originalSrc);
+    revokeUrl(resultSrc);
     setOriginalSrc(null);
     setResultSrc(null);
     setOriginalFile(null);

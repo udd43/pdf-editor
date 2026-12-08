@@ -3,6 +3,7 @@ import {
   Upload,
   Image as ImageIcon,
   Download,
+  Archive,
   Trash2,
   CheckCircle2,
   AlertCircle,
@@ -20,7 +21,8 @@ import {
 import toast from "react-hot-toast";
 import { isHeicFile, convertHeicToPng } from "@/lib/imageUtils";
 import { useAppStore } from "@/stores/appStore";
-import { saveFile, isMobileDevice } from "@/lib/saveFile";
+import { saveFile } from "@/lib/saveFile";
+import { saveFilesAsZip } from "@/lib/zipUtils";
 
 interface HeicItem {
   id: string;
@@ -152,42 +154,43 @@ export default function HeicConverter() {
     }
   };
 
-  // 전체 다운로드
-  const downloadAll = () => {
-    const doneItems = items.filter((it) => it.status === "done" && it.pngUrl);
+  // 전체 다운로드 (2개 이상이면 단일 ZIP으로 묶어 저장)
+  const [isZipping, setIsZipping] = useState(false);
+
+  const downloadAll = async () => {
+    const doneItems = items.filter((it) => it.status === "done" && it.pngBlob);
     if (doneItems.length === 0) {
       toast.error("다운로드 가능한 변환 완료 파일이 없습니다.");
       return;
     }
 
-    if (isMobileDevice()) {
-      // 모바일: 공유 시트 한 번에 여러 파일 저장
-      try {
-        const files = doneItems.map((it) => {
-          const baseName = it.name.replace(/\.[^/.]+$/, "");
-          return new File([it.pngBlob as Blob], `${baseName}.png`, { type: "image/png" });
-        });
-        if (
-          files.every((f) => f.size > 0) &&
-          typeof navigator.canShare === "function" &&
-          navigator.canShare({ files })
-        ) {
-          navigator.share({ files, title: "변환된 PNG" }).catch((err) => {
-            if ((err as DOMException)?.name !== "AbortError") toast.error("공유에 실패했습니다.");
-          });
-          return;
-        }
-      } catch (err) {
-        console.warn(err);
-      }
+    if (doneItems.length === 1) {
+      await downloadPng(doneItems[0]);
+      return;
     }
 
-    doneItems.forEach((it, idx) => {
-      setTimeout(() => {
-        downloadPng(it);
-      }, idx * 400);
-    });
-    toast.success(`${doneItems.length}개 PNG 파일을 다운로드합니다.`);
+    setIsZipping(true);
+    const toastId = toast.loading(`${doneItems.length}개 PNG를 ZIP 파일로 묶는 중...`);
+    try {
+      const entries = doneItems.map((it) => ({
+        name: `${it.name.replace(/\.[^/.]+$/, "")}.png`,
+        data: it.pngBlob as Blob,
+      }));
+      const zipName = `heic_converted_${new Date().toISOString().slice(0, 10)}.zip`;
+      const result = await saveFilesAsZip(entries, zipName);
+      if (result === "cancelled") {
+        toast.dismiss(toastId);
+      } else if (result === "shared") {
+        toast.success("공유 창에서 ZIP 파일 저장 위치를 선택해 주세요.", { id: toastId });
+      } else {
+        toast.success(`${doneItems.length}개 PNG가 담긴 ZIP 파일이 저장되었습니다.`, { id: toastId });
+      }
+    } catch (err) {
+      console.error("ZIP 생성 실패:", err);
+      toast.error("ZIP 생성 중 오류가 발생했습니다.", { id: toastId });
+    } finally {
+      setIsZipping(false);
+    }
   };
 
   // PDF 편집기로 바로 열기
@@ -420,12 +423,12 @@ export default function HeicConverter() {
       {items.length > 0 && (
         <div className="w-full mt-8 flex flex-col gap-4">
           {/* 상단 컨트롤 바 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white dark:bg-[#12151C] rounded-xl border border-[#E2E6EE] dark:border-[#232936]">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-gray-900 dark:text-white">
+              <span className="text-sm font-bold text-[#0F141C] dark:text-[#F3F5F8]">
                 총 {totalFiles}개 파일
               </span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 font-semibold">
+              <span className="text-xs px-2.5 py-0.5 rounded-md bg-[#F1F3F7] dark:bg-[#181C26] text-[#2563EB] dark:text-[#3B82F6] font-mono font-semibold">
                 완료 {doneFiles}/{totalFiles}
               </span>
             </div>
@@ -435,36 +438,43 @@ export default function HeicConverter() {
               <button
                 onClick={() => createCombinedPdf("download")}
                 disabled={isCreatingPdf || isConvertingAny}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-sm active:scale-95 shadow-red-500/20"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
                 title="모든 HEIC 사진을 하나의 다중 페이지 PDF 문서로 묶어 다운로드합니다"
               >
                 {isCreatingPdf ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <FileText className="w-4 h-4" />
+                  <FileText className="w-3.5 h-3.5" />
                 )}
-                <span>전체 PDF 다운로드</span>
+                <span>전체 PDF 저장</span>
               </button>
 
               {/* 전체를 하나의 PDF로 만들어 편집기에서 바로 열기 */}
               <button
                 onClick={() => createCombinedPdf("editor")}
                 disabled={isCreatingPdf || isConvertingAny}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-sm active:scale-95 shadow-indigo-500/20"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F8F9FB] dark:bg-[#181C26] border border-[#E2E6EE] dark:border-[#232936] hover:border-[#2563EB] disabled:opacity-50 text-[#0F141C] dark:text-[#F3F5F8] text-xs font-semibold transition-colors cursor-pointer"
                 title="모든 HEIC 사진으로 PDF를 생성하여 편집기에서 바로 엽니다"
               >
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-3.5 h-3.5" />
                 <span>PDF 편집기로 열기</span>
               </button>
 
               {doneFiles > 0 && (
                 <button
                   onClick={downloadAll}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-all shadow-sm active:scale-95"
-                  title="변환된 PNG 파일들을 개별 다운로드합니다"
+                  disabled={isZipping}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F141C] dark:bg-[#F3F5F8] hover:opacity-90 disabled:opacity-50 text-white dark:text-[#0F141C] text-xs font-semibold transition-opacity cursor-pointer"
+                  title="변환된 PNG 파일들을 저장합니다 (2개 이상은 ZIP 일괄 저장)"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>PNG 다운로드 ({doneFiles})</span>
+                  {isZipping ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : doneFiles > 1 ? (
+                    <Archive className="w-3.5 h-3.5" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{doneFiles > 1 ? `ZIP 일괄 저장 (${doneFiles})` : "PNG 저장"}</span>
                 </button>
               )}
 
@@ -472,12 +482,12 @@ export default function HeicConverter() {
                 <button
                   onClick={convertAll}
                   disabled={isConvertingAny}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-700 hover:bg-gray-800 dark:bg-gray-700 dark:hover:bg-gray-600 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-sm active:scale-95"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F8F9FB] dark:bg-[#181C26] border border-[#E2E6EE] dark:border-[#232936] hover:border-[#2563EB] disabled:opacity-50 text-[#0F141C] dark:text-[#F3F5F8] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   {isConvertingAny ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <RefreshCw className="w-4 h-4" />
+                    <RefreshCw className="w-3.5 h-3.5" />
                   )}
                   <span>전체 변환</span>
                 </button>
@@ -485,7 +495,7 @@ export default function HeicConverter() {
 
               <button
                 onClick={clearAll}
-                className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-red-500 transition-colors"
+                className="p-2 rounded-lg hover:bg-[#F1F3F7] dark:hover:bg-[#181C26] text-[#697586] hover:text-[#DC2626] transition-colors cursor-pointer"
                 title="목록 비우기"
               >
                 <Trash2 className="w-4 h-4" />
@@ -498,31 +508,31 @@ export default function HeicConverter() {
             {items.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center gap-4 p-4 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-md transition-all"
+                className="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-[#12151C] border border-[#E2E6EE] dark:border-[#232936] transition-colors"
               >
                 {/* 썸네일 영역 */}
-                <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-900 shrink-0 border border-gray-100 dark:border-gray-700 flex items-center justify-center">
+                <div className="relative w-20 h-20 rounded-lg overflow-hidden bg-[#F1F3F7] dark:bg-[#181C26] shrink-0 border border-[#E2E6EE] dark:border-[#232936] flex items-center justify-center">
                   {item.pngUrl ? (
                     <img
                       src={item.pngUrl}
                       alt={item.name}
-                      className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform"
+                      className="w-full h-full object-cover cursor-pointer"
                       onClick={() => setPreviewItem(item)}
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-gray-400">
+                    <div className="flex flex-col items-center justify-center text-[#697586]">
                       {item.status === "converting" ? (
-                        <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+                        <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
                       ) : item.status === "error" ? (
-                        <AlertCircle className="w-6 h-6 text-red-500" />
+                        <AlertCircle className="w-5 h-5 text-[#DC2626]" />
                       ) : (
-                        <Smartphone className="w-6 h-6 text-gray-400" />
+                        <Smartphone className="w-5 h-5 text-[#697586]" />
                       )}
                     </div>
                   )}
 
                   {item.status === "done" && (
-                    <span className="absolute bottom-1 right-1 p-0.5 rounded-full bg-green-500 text-white shadow">
+                    <span className="absolute bottom-1 right-1 p-0.5 rounded-full bg-[#16A34A] text-white">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                     </span>
                   )}
@@ -530,20 +540,20 @@ export default function HeicConverter() {
 
                 {/* 파일 정보 */}
                 <div className="flex-1 min-w-0">
-                  <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate mb-1" title={item.name}>
+                  <h3 className="text-xs font-bold text-[#0F141C] dark:text-[#F3F5F8] truncate mb-1" title={item.name}>
                     {item.name}
-                  </h4>
-                  <div className="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400 mb-2">
+                  </h3>
+                  <div className="flex items-center flex-wrap gap-1.5 text-xs text-[#697586] dark:text-[#94A0B8] font-mono mb-2">
                     <span>{formatFileSize(item.size)}</span>
                     {item.status === "done" && item.pngSize && (
                       <>
-                        <span>→</span>
-                        <span className="font-semibold text-sky-600 dark:text-sky-400">
+                        <span>&rarr;</span>
+                        <span className="font-semibold text-[#2563EB] dark:text-[#3B82F6]">
                           {formatFileSize(item.pngSize)}
                         </span>
                         {item.width && item.height && (
-                          <span className="text-[10px] text-gray-400">
-                            ({item.width}×{item.height})
+                          <span className="text-[#697586] dark:text-[#647087]">
+                            ({item.width}&times;{item.height})
                           </span>
                         )}
                       </>
@@ -554,23 +564,23 @@ export default function HeicConverter() {
                   {item.status === "idle" && (
                     <button
                       onClick={() => convertSingle(item)}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8] dark:text-[#3B82F6] cursor-pointer"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <RefreshCw className="w-3.5 h-3.5" />
                       <span>변환하기</span>
                     </button>
                   )}
 
                   {item.status === "converting" && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                      <Loader2 className="w-3 h-3 animate-spin" />
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-[#3B82F6]">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>PNG 변환 중...</span>
                     </span>
                   )}
 
                   {item.status === "error" && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-500">
-                      <AlertCircle className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#DC2626]">
+                      <AlertCircle className="w-3.5 h-3.5" />
                       <span>{item.errorMsg || "변환 실패"}</span>
                     </span>
                   )}
@@ -579,17 +589,17 @@ export default function HeicConverter() {
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         onClick={() => downloadPng(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-800/50 text-[11px] font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFF6FF] dark:bg-[#172554]/40 text-[#2563EB] dark:text-[#60A5FA] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/50 text-xs font-semibold transition-colors cursor-pointer"
                       >
-                        <Download className="w-3 h-3" />
+                        <Download className="w-3.5 h-3.5" />
                         <span>다운로드</span>
                       </button>
                       <button
                         onClick={() => openInPdfEditor(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-[11px] font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F1F3F7] dark:bg-[#181C26] hover:bg-[#E2E6EE] dark:hover:bg-[#232936] text-[#0F141C] dark:text-[#F3F5F8] text-xs font-semibold transition-colors cursor-pointer"
                         title="이 이미지를 새 PDF 문서로 편집기에 불러옵니다"
                       >
-                        <ExternalLink className="w-3 h-3" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                         <span>PDF로 열기</span>
                       </button>
                     </div>
@@ -599,7 +609,7 @@ export default function HeicConverter() {
                 {/* 우측 삭제 버튼 */}
                 <button
                   onClick={() => removeItem(item.id)}
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors shrink-0"
+                  className="p-1.5 rounded-lg text-[#697586] hover:text-[#DC2626] hover:bg-[#FEF2F2] dark:hover:bg-[#7F1D1D]/20 transition-colors shrink-0 cursor-pointer"
                   title="삭제"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -613,27 +623,27 @@ export default function HeicConverter() {
       {/* ── 이미지 미리보기 모달 ── */}
       {previewItem?.pngUrl && (
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setPreviewItem(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-white dark:bg-gray-900 rounded-3xl p-4 shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden flex flex-col"
+            className="relative max-w-4xl max-h-[90vh] bg-white dark:bg-[#12151C] rounded-xl p-4 border border-[#E2E6EE] dark:border-[#232936] overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
-              <span className="text-sm font-bold text-gray-900 dark:text-white truncate max-w-md">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E6EE] dark:border-[#232936]">
+              <span className="text-sm font-bold text-[#0F141C] dark:text-[#F3F5F8] truncate max-w-md">
                 {previewItem.name}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => downloadPng(previewItem)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-semibold hover:bg-[#1D4ED8] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" /> 다운로드
                 </button>
                 <button
                   onClick={() => setPreviewItem(null)}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  className="p-1.5 rounded-lg hover:bg-[#F1F3F7] dark:hover:bg-[#181C26] text-[#697586] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -644,7 +654,7 @@ export default function HeicConverter() {
               <img
                 src={previewItem.pngUrl}
                 alt={previewItem.name}
-                className="max-h-[70vh] object-contain rounded-xl shadow"
+                className="max-h-[70vh] object-contain rounded-lg"
               />
             </div>
           </div>
